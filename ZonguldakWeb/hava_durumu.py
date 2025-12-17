@@ -16,7 +16,11 @@ import matplotlib.dates as mdates
 import google.generativeai as genai
 
 # --- API ANAHTARI ---
-API_KEY = "AIzaSyAA0r5kXRkOQ_uLBwuj77nY89-YhYJ8P9s"
+# API_KEY environment variable'dan okunuyor (güvenli yöntem)
+API_KEY = os.getenv("GEMINI_API_KEY")
+if not API_KEY:
+    print("⚠️ UYARI: GEMINI_API_KEY bulunamadı! AI raporu oluşturulamayacak.")
+    API_KEY = None
 
 def sistem_avcisi_hibrit():
     # --- YOL AYARLARI ---

@@ -6,22 +6,23 @@
 
 <div class="text-center" style="margin-top: 60px;">
     <h1 class="display-3 fw-bold mb-3">
-        <span class="bg-gradient-cyan text-transparent bg-clip-text">Zonguldak Kış Avcısı</span>
+        <span class="bg-gradient-cyan text-transparent bg-clip-text">Zonguldak Hava Tahmin Sistemi</span>
     </h1>
     <p class="lead text-muted-light mb-5" style="letter-spacing: 1px;">
-        Yapay Zeka Destekli Meteorolojik Karar Destek Sistemi <span class="badge glass-card text-cyan border-0">v17.0 PRO</span>
+        Yapay Zeka Destekli Meteorolojik Karar Destek Sistemi <span class="badge glass-card text-cyan border-0">v17.0
+            PRO</span>
     </p>
 
     <form asp-controller="Home" asp-action="AnalizEt" method="post" class="mb-5">
         <button type="submit" class="btn btn-analiz-dev">
-            🚀 SİSTEMİ TARA VE ANALİZ ET
+            🚀 Analizi Başlat
         </button>
     </form>
 
     <div id="yukleniyor" style="display:none; margin-bottom: 40px;">
         <div class="d-flex justify-content-center align-items-center flex-column">
             <div class="spinner-border text-cyan mb-3" role="status"></div>
-            <p class="text-cyan fw-light blink-effect">Uydulara bağlanılıyor... Modeller işleniyor...</p>
+            <p class="text-cyan fw-light blink-effect">Veriler yükleniyor... Modeller işleniyor...</p>
         </div>
     </div>
 
@@ -31,7 +32,8 @@
         {
             <div class="row mb-4 justify-content-center">
                 <div class="col-auto">
-                    <div class="glass-card p-2 px-4 text-cyan fw-bold d-flex align-items-center" style="border-color: var(--accent-cyan);">
+                    <div class="glass-card p-2 px-4 text-cyan fw-bold d-flex align-items-center"
+                        style="border-color: var(--accent-cyan);">
                         <span style="font-size: 1.2rem;">✅</span>
                         <span class="ms-2">@ViewBag.BilgiMesaji</span>
                     </div>
@@ -54,11 +56,12 @@
 
             <div class="col-lg-12 mb-4">
                 <div class="glass-card shadow-lg">
-                     <div class="glass-card-header text-purple d-flex align-items-center justify-content-between">
+                    <div class="glass-card-header text-purple d-flex align-items-center justify-content-between">
                         <div><span class="me-2">🤖</span> Yapay Zeka Uzman Raporu</div>
-                        <span class="badge bg-purple bg-opacity-25 text-purple" style="font-size: 0.65rem;">GÜNCEL ANALİZ</span>
+                        <span class="badge bg-purple bg-opacity-25 text-purple" style="font-size: 0.65rem;">GÜNCEL
+                            ANALİZ</span>
                     </div>
-                    
+
                     <div class="card-body p-4 ai-terminal text-start">
                         @{
                             var satirlar = ViewBag.Rapor.ToString().Split('\n');
@@ -78,11 +81,11 @@
                                 else
                                 {
                                     var islenmis = satir
-                                        .Replace("**", "") 
-                                        .Replace(" C", " <span class='report-number'>°C</span>")
-                                        .Replace(" cm", " <span class='report-number'>cm</span>");
-                                    
-                                    if(satir.StartsWith("-"))
+                                    .Replace("**", "")
+                                    .Replace(" C", " <span class='report-number'>°C</span>")
+                                    .Replace(" cm", " <span class='report-number'>cm</span>");
+
+                                    if (satir.StartsWith("-"))
                                     {
                                         <div class="d-flex align-items-start mb-2">
                                             <span class="report-bullet">➤</span>
@@ -102,13 +105,13 @@
 
             <div class="col-lg-12 mt-2">
                 <div class="glass-card shadow-lg border-warning">
-                     <div class="glass-card-header text-warning d-flex align-items-center">
+                    <div class="glass-card-header text-warning d-flex align-items-center">
                         <span class="me-2">🕰️</span> 44 Yıllık Tarihsel Benzerlik Analizi
                     </div>
                     <div class="card-body p-4 ai-terminal text-start" id="tarihsel-alan">
                         <div class="text-center text-muted-light py-3">
                             <div class="spinner-border spinner-border-sm text-warning mb-2" role="status"></div>
-                            <p class="mb-0">Dev veri ambarı taranıyor... Geçmişteki benzer kışlar bulunuyor...</p>
+                            <p class="mb-0">Tarihsel veriler analiz ediliyor... Benzer hava koşulları aranıyor...</p>
                         </div>
                     </div>
                 </div>
@@ -128,7 +131,7 @@
     <script>
         // Grafik verilerini gönder
         grafikCiz(@Html.Raw(ViewBag.GrafikVerisi));
-        
+
         // Tarihsel analizi yükle
         tarihselAnalizYukle();
     </script>

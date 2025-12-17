@@ -6,8 +6,19 @@ import pandas as pd
 import numpy as np
 import requests
 import google.generativeai as genai
-import urllib3
 from datetime import datetime, timedelta
+
+# Global Patterns modülü
+try:
+    from global_patterns import (
+        calculate_pattern_signature,
+        pattern_similarity_score,
+        interpret_pattern
+    )
+    PATTERNS_AVAILABLE = True
+except ImportError:
+    PATTERNS_AVAILABLE = False
+    print("⚠️ global_patterns modülü yüklenemedi")
 
 try:
     from sklearn.ensemble import RandomForestRegressor
@@ -17,11 +28,14 @@ except:
 
 import warnings
 warnings.filterwarnings('ignore')
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
-API_KEY = "AIzaSyAA0r5kXRkOQ_uLBwuj77nY89-YhYJ8P9s"
+# API KEY - environment variable'dan oku
+API_KEY = os.getenv("GEMINI_API_KEY")
+if not API_KEY:
+    print("⚠️ UYARI: GEMINI_API_KEY bulunamadı! AI raporu oluşturulamayacak.")
+    API_KEY = None
 
 BUYUK_OLCEK = [
     {"id": "Kutup_Merkez", "lat": 90.00, "lon": 0.00},
@@ -46,11 +60,12 @@ def veri_cek_8gun(lat, lon):
         params = {
             "latitude": lat, 
             "longitude": lon,
-            "hourly": "temperature_2m,pressure_msl,wind_speed_10m,snowfall",
+            "hourly": "temperature_2m,pressure_msl,wind_speed_10m,snowfall,temperature_500hPa,geopotential_height_500hPa",
             "daily": "temperature_2m_mean,temperature_2m_max,temperature_2m_min,pressure_msl_mean,wind_speed_10m_max,precipitation_sum,snowfall_sum",
-            "forecast_days": 8
+            "forecast_days": 8,
+            "models": "best_match"
         }
-        response = requests.get(url, params=params, timeout=30, verify=False)
+        response = requests.get(url, params=params, timeout=30)
         if response.status_code == 429:
             print(f"\n   ⚠️ Rate limit, 10 saniye bekleniyor...")
             time.sleep(10)
@@ -77,6 +92,26 @@ def get_daily_value(data, key, day_index):
                 val = arr[day_index]
                 if not np.isnan(val):
                     return val
+        except:
+            pass
+    return None
+
+def get_hourly_mean(data, key, day_index):
+    """Hourly verisinden günlük ortalama hesapla (500hPa için)"""
+    if not data or "hourly" not in data:
+        return None
+    hourly = data["hourly"]
+    if key in hourly and hourly[key]:
+        try:
+            arr = np.array(hourly[key], dtype=float)
+            # Her gün 24 saat
+            start = day_index * 24
+            end = start + 24
+            if end <= len(arr):
+                day_values = arr[start:end]
+                valid = day_values[~np.isnan(day_values)]
+                if len(valid) > 0:
+                    return np.mean(valid)
         except:
             pass
     return None
@@ -115,6 +150,7 @@ def multi_level_analog_search(gfs_data, arsiv, target_date):
     gfs_sib_pres = gfs_data.get("Sibirya_Bati_Basinc")
     gfs_moskova_basinc = gfs_data.get("Moskova_Basinc")
     gfs_izlanda_basinc = gfs_data.get("Izlanda_Basinc")
+    gfs_500hpa = gfs_data.get("Zonguldak_500hPa")  # 500hPa sıcaklık
     
     for idx in seasonal_candidates:
         row = arsiv.iloc[idx]
@@ -152,6 +188,13 @@ def multi_level_analog_search(gfs_data, arsiv, target_date):
                 score += abs(a_izl - gfs_izlanda_basinc) * 0.8
                 count += 1
         
+        # 500hPa üst atmosfer sıcaklığı karşılaştırması
+        if gfs_500hpa:
+            a_500 = safe("Zonguldak_500hPa")  # Arşivdeki gerçek 500hPa verisi
+            if a_500:
+                score += abs(a_500 - gfs_500hpa) * 1.2  # Jet stream için yüksek ağırlık
+                count += 1
+        
         if count > 0 and score / count < 150:
             l1_candidates.append((idx, score / count))
     
@@ -161,6 +204,47 @@ def multi_level_analog_search(gfs_data, arsiv, target_date):
     
     if len(l1_best) < 5:
         return None
+    
+    # LEVEL 1.5: TELECONNECTION PATTERN MATCHING (YENİ!)
+    if PATTERNS_AVAILABLE:
+        l15_candidates = []
+        current_pattern = calculate_pattern_signature(gfs_data)
+        
+        if current_pattern:
+            for idx in l1_best:
+                row = arsiv.iloc[idx]
+                def safe(k):
+                    v = row.get(k)
+                    if v is None or v == '' or (isinstance(v, float) and np.isnan(v)):
+                        return None
+                    return float(v)
+                
+                archive_data = {
+                    "Izlanda_Basinc": safe("Izlanda_Basinc"),
+                    "Azor_Basinc": safe("Azor_Basinc"),
+                    "Sibirya_Bati_Basinc": safe("Sibirya_Bati_Basinc"),
+                    "Kutup_Merkez_Basinc": safe("Kutup_Merkez_Basinc"),
+                    "Zonguldak_Basinc": safe("Zonguldak_Basinc"),
+                    "Moskova_Basinc": safe("Moskova_Basinc"),
+                    "Ingiltere_Basinc": safe("Ingiltere_Basinc"),
+                    "Zonguldak_Temp2m": safe("Zonguldak_Temp2m")
+                }
+                
+                archive_pattern = calculate_pattern_signature(archive_data)
+                if archive_pattern:
+                    score = pattern_similarity_score(current_pattern, archive_pattern)
+                    if score < 10:
+                        l15_candidates.append((idx, score))
+            
+            if l15_candidates:
+                l15_candidates.sort(key=lambda x: x[1])
+                l1_best = [c[0] for c in l15_candidates[:120]]
+                interpretations = interpret_pattern(current_pattern)
+                for interp in interpretations[:2]:
+                    print(f"   📊 {interp}")
+                print(f"   L1.5: {len(l1_best)} pattern eşleşmesi! 🌍")
+            else:
+                print(f"   L1.5: Pattern match bulunamadı")
     
     # LEVEL 2: TRAJECTORY MATCHING (NOW ENABLED!)
     l2_candidates = []
@@ -263,7 +347,9 @@ def multi_level_analog_search(gfs_data, arsiv, target_date):
             
             l3_candidates.append({
                 "tarih": tarih.strftime('%Y-%m-%d'),
+                "tarih_gosterim": tarih.strftime('%d %B %Y'),
                 "skor": score / count,
+                "benzerlik": max(0, 100 - (score / count) * 5),  # Benzerlik yüzdesine çevir
                 "kar": kar,
                 "temp": temp
             })
@@ -386,6 +472,12 @@ def tarihsel_analiz_kusursuz():
             gfs_vektor["Zonguldak_Basinc_tm1"] = get_daily_value(zong_data, "pressure_msl_mean", gun - 1)
             gfs_vektor["Zonguldak_Basinc_tm2"] = get_daily_value(zong_data, "pressure_msl_mean", gun - 2)
         
+        # 500hPa jet stream seviyesi sıcaklığı
+        if zong_data:
+            temp_500 = get_hourly_mean(zong_data, "temperature_500hPa", gun)
+            if temp_500 is not None:
+                gfs_vektor["Zonguldak_500hPa"] = temp_500
+        
         # Analog search
         analog_sonuc = multi_level_analog_search(gfs_vektor, arsiv, t)
         
@@ -421,11 +513,29 @@ def tarihsel_analiz_kusursuz():
         for g in gunluk_sonuclar
     ])
     
+    # En benzer tarihsel olayları oluştur
+    en_benzer_text = ""
+    if kritik.get('analog') and len(kritik['analog']) > 0:
+        en_benzer_text = "EN BENZER TARİHSEL OLAYLAR\n─────────────────────────────────────────────────────────────────────────────\n"
+        medals = ["🥇", "🥈", "🥉", "4.", "5."]
+        for i, analog in enumerate(kritik['analog'][:5]):
+            tarih_str = analog.get('tarih_gosterim', analog['tarih'])
+            benzerlik = analog.get('benzerlik', 0)
+            kar = analog.get('kar', 0)
+            en_benzer_text += f"{medals[i]} {tarih_str} - Benzerlik: %{benzerlik:.0f} - O gün kar: {kar:.1f} cm\n"
+        
+        # Önemli yıl uyarısı
+        yillar = [int(a['tarih'][:4]) for a in kritik['analog'][:5]]
+        if 2022 in yillar:
+            en_benzer_text += "\n⚠️ DİKKAT: 2022 Ocak ayına benzer koşullar tespit edildi!\n"
+        elif 2012 in yillar:
+            en_benzer_text += "\n⚠️ DİKKAT: 2012 kışına benzer koşullar tespit edildi!\n"
+    
     toplam_kar_gun = len([g for g in gunluk_sonuclar if g['prob']['prob'] > 0.05])
     max_kar = max([g['prob']['p90'] for g in gunluk_sonuclar])
     
     ozet = f"""
-TARİHSEL ANALİZ ÖZETİ v10.0 (L2 TRAJECTORY AKTİF)
+TARİHSEL ANALİZ ÖZETİ v11.0 (500hPa + EN BENZER TARİHLER)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 📅 Tarih: {bugun.strftime('%Y-%m-%d %H:%M')}
@@ -440,6 +550,7 @@ Belirsizlik:        {kritik['prob']['belirsizlik']} (±{kritik['prob']['std']:.1
 
 {kritik['prob']['belirsizlik_yorum']}
 
+{en_benzer_text}
 7 GÜNLÜK TREND
 ─────────────────────────────────────────────────────────────────────────────
 {trend_text}
