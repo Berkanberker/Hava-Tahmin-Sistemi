@@ -1,0 +1,10 @@
+pandas
+numpy
+matplotlib
+requests
+requests-cache
+retry-requests
+openmeteo-requests
+urllib3
+google-generativeai
+scikit-learn

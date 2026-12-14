@@ -1,0 +1,25 @@
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+
+# .NET derleme çıktıları
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Çalışma sırasında üretilen dosyalar
+ZonguldakWeb/wwwroot/zonguldak_analiz_*.png
+ZonguldakWeb/wwwroot/rapor.txt
+ZonguldakWeb/wwwroot/tarihsel_rapor.txt
+*.log
+
+# İşletim sistemi
+Thumbs.db
+.DS_Store
